@@ -11,6 +11,10 @@
 Each section is an improvement area, ordered by impact. Each carries: the problem, the
 evidence from literature, and a concrete change. The **single highest-leverage move** is #1.
 
+> **See also `STRATEGY.md`** — this file fixes the *plan* (de-risking, methodology, engineering).
+> `STRATEGY.md` strengthens the *idea* (novelty/positioning vs EgoAdapt; the free-energy +
+> physiology reframing). Read both: a sound plan executing an incremental idea still gets rejected.
+
 ---
 
 ## 0. Data reality check on `dataset/p1` (BLOCKER — found 2026-06-21)
