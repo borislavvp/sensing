@@ -1,0 +1,21 @@
+{
+    "name": "Recording with Notes",
+    "description": null,
+    "template_id": "78e01456-16f7-4d6d-a46c-8684a8883d15",
+    "Q&A": [
+        {
+            "question": {
+                "choices": null,
+                "help_text": null,
+                "id": "30126411-26f2-42c3-8369-33e4b9b6d6c0",
+                "required": false,
+                "title": "Notes",
+                "widget_type": "PARAGRAPH",
+                "input_type": "any"
+            },
+            "responses": [
+                ""
+            ]
+        }
+    ]
+}

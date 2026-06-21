@@ -1,0 +1,31 @@
+# --- Core scientific stack ---
+numpy>=1.26
+scipy>=1.11
+pandas>=2.1
+scikit-learn>=1.4
+pyyaml>=6.0
+
+# --- Deep learning ---
+# CPU or CUDA build; pin in your environment as appropriate.
+torch>=2.2
+
+# Liquid networks: LTC + closed-form continuous-time (CfC) RNNs.
+# Maintained by the original authors (mlech26l). See IMPROVEMENTS.md T3.
+ncps>=1.0.1
+
+# --- Vision / context encoders (Phase 0/1) ---
+# Frozen frame encoders for unsupervised context clustering.
+open_clip_torch>=2.24      # CLIP ViT backbones
+# DINOv2 is loaded via torch.hub; no extra package required.
+hdbscan>=0.8.33            # density clustering of frame embeddings
+umap-learn>=0.5.5          # optional: embedding visualization / pre-cluster reduction
+
+# --- Media I/O ---
+av>=11.0                   # frame extraction from the egocentric video (PyAV)
+soundfile>=0.12            # audio / IMU-WAV reading
+librosa>=0.10              # audio spectrograms (audio encoder)
+
+# --- Tooling ---
+tqdm>=4.66
+matplotlib>=3.8            # diagnostics / cluster + alignment plots
+pytest>=8.0

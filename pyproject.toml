@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "active-sensing"
+version = "0.1.0"
+description = "Modular Active Sensing for Wearable Context Understanding (IMU-driven selective multimodal perception)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "TBD" }
+authors = [{ name = "HCI Lab" }]
+
+# Runtime deps are listed in requirements.txt for reproducible installs.
+# This minimal set lets the package import for unit tests without the full ML stack.
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+full = [
+    "pandas>=2.1", "scikit-learn>=1.4", "torch>=2.2", "ncps>=1.0.1",
+    "open_clip_torch>=2.24", "hdbscan>=0.8.33", "umap-learn>=0.5.5",
+    "av>=11.0", "soundfile>=0.12", "librosa>=0.10", "tqdm>=4.66", "matplotlib>=3.8",
+]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+# Thin CLI entry points -> experiments/ and src modules.
+as-align       = "active_sensing.data.sync:_cli"
+as-cluster     = "active_sensing.context:_cli"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

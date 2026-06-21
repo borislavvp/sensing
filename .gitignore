@@ -1,0 +1,33 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.env
+
+# --- Tooling ---
+.pytest_cache/
+.ipynb_checkpoints/
+.DS_Store
+
+# --- Project artifacts (generated; do NOT commit large data) ---
+outputs/
+runs/
+checkpoints/
+*.ckpt
+*.pt
+
+# --- Dataset: raw recordings are large & private. Track structure, not data. ---
+dataset/**/*.bin
+dataset/**/*.mp4
+dataset/**/*.wav
+dataset/**/export/*.csv
+dataset/**/watch/*_parsed.csv
+dataset/**/watch/*_parsed.json
+# Keep small, human-authored files (labels, templates) tracked:
+!dataset/**/Labels*.txt
+!dataset/**/template.json

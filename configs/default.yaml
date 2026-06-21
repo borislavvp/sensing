@@ -1,0 +1,50 @@
+# Default configuration for the Active Sensing pipeline.
+# Only override what differs from the dataclass defaults in src/active_sensing/config.py.
+# Every key here mirrors a field in that file; unknown keys raise on load (fail-fast).
+
+timestep_hz: 2.0          # master clock for the aligned multimodal Dataset
+
+paths:
+  dataset_root: dataset
+  outputs_root: outputs
+
+sync:
+  resample_hz: 50.0
+  max_lag_seconds: 600.0
+  use_label_markers: true   # seed/validate with watch/Labels*.txt sync markers
+  min_corr: 0.3
+
+context:
+  frame_fps: 1.0
+  encoder: dinov2           # dinov2 | clip
+  cluster_algo: hdbscan     # hdbscan | kmeans
+  n_clusters: 20            # used only when cluster_algo == kmeans
+  hdbscan_min_cluster_size: 50
+  min_silhouette: 0.05
+
+lnn:
+  hidden_size: 128
+  backbone_units: 128
+  backbone_layers: 2
+  mixed_memory: true        # long-gap memory (IMPROVEMENTS.md §3)
+  mode: default
+
+gain:
+  modalities: [camera, audio]
+  lambda_cost: { camera: 0.1, audio: 0.05 }
+  cost: { camera: 1.0, audio: 0.5 }
+
+policy:
+  theta_high: { camera: 0.10, audio: 0.08 }
+  theta_low:  { camera: 0.04, audio: 0.03 }
+  min_on_seconds: { camera: 1.0, audio: 1.0 }
+  max_on_seconds: { camera: 10.0, audio: 5.0 }
+
+train:
+  lr: 0.001
+  batch_size: 32
+  epochs: 30
+  seq_len: 256
+  dropout: { camera: 0.3, audio: 0.2 }
+  seed: 1234
+  device: cuda              # cuda | cpu | mps
