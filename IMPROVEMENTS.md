@@ -210,22 +210,32 @@ data); heavy ML steps are wired stubs marked with `NotImplementedError`.
 | Ring/label parsing | `data/parsers.py` | ✅ tested |
 | Stream loaders (+ `t_rel`) | `data/loaders.py` | ✅ |
 | **Cross-device sync (§0)** | `data/sync.py` | ✅ accel cross-correlation |
-| Aligned Dataset contract | `data/dataset.py` | 🟡 grid ✅, `__getitem__` Phase-2 stub |
+| Aligned Dataset contract | `data/dataset.py` | ✅ `ArrayTimestepDataset` (synthetic now / cached later) |
+| Synthetic data path | `data/synthetic.py` | ✅ schema-matching; runs the whole pipeline w/o real data |
 | **Context clustering (§4)** | `context/__init__.py` | ✅ clustering + silhouette gate + K sweep |
 | Encoders | `encoders/{imu,vision,audio}.py` | ✅ modules; vision frozen DINOv2/CLIP |
-| **CfC core (§3)** | `models/lnn_core.py` | ✅ ncps wrapper, `mixed_memory` |
-| **Gain head (§2)** | `models/gain_head.py` | ✅ head + cost-aware criterion |
-| Adapters / full model | `models/{adapters,active_sensing_model}.py` | ✅ assembly |
+| **Liquid core (§3)** | `models/liquid.py` | ✅ self-contained CfC + LTC + LiquidRNN (pure torch; ncps optional) |
+| Context core + world model | `models/lnn_core.py` | ✅ ContextLNN: classifier + predictive head |
+| **Gain variants (§2, Pillar A)** | `models/gain_head.py` | ✅ supervised CE-gap + surprise/free-energy targets |
+| **Physiology gate (Pillar B)** | `models/physiology.py` | ✅ PPG-arousal encoder + prior |
+| Adapters / full model | `models/{adapters,active_sensing_model}.py` | ✅ configurable assembly |
 | Hysteresis policy (§4.1) | `policy/__init__.py` | ✅ tested |
-| Training loops | `train/{lnn,gain}_train.py` | 🟡 loop ✅, needs Phase-2 dataset |
+| Training loops | `train/{lnn,gain}_train.py` | ✅ runnable (modality dropout + aux predictor; variant targets) |
 | Metrics / privacy / agreement | `eval/{metrics,privacy,agreement}.py` | ✅ tested |
-| Offline simulation (§7.1) | `eval/simulate.py` | 🟡 control flow ✅ + baselines |
+| Offline simulation (§7.1) | `eval/simulate.py` | ✅ runnable two-pass closed-loop + baselines |
 | Gate experiments | `experiments/exp00_alignment.py`, `exp01_imu_sufficiency.py` | ✅ runnable |
+| Usage example | `examples/quickstart_model.py` | ✅ standalone demo |
 | Orchestrator | `scripts/run_pipeline.py` | ✅ gated |
 
-Remaining to make end-to-end: (1) frame decode loop (`scripts/01`), (2) embedding loop
-(`scripts/02`), (3) per-timestep materialization in `data/dataset.py` (unblocks training,
-gain, and simulate at once). See README.md for the per-phase table.
+The model is now fully implemented with the discussed variations (CfC/LTC, supervised vs
+surprise/free-energy sensing, physiology gating) and runs end-to-end on synthetic data
+(`examples/quickstart_model.py`). The **real-data path is also implemented**: frame extraction
+(`scripts/01_extract_frames.py`, PyAV), optional audio (`scripts/01b_extract_audio.py`),
+embedding+clustering (`scripts/02_cluster_context.py`), and `data/materialize.py` which builds the
+timestep arrays from aligned streams + Phase-0 caches behind the *same* `ArrayTimestepDataset`
+interface as synthetic. Train/evaluate entry points: `scripts/03_train.py` (`--synthetic` or
+`--participant`) and `scripts/06_evaluate.py` (ours vs baselines table). Nothing is left stubbed;
+remaining work is empirical (run the gates on real `p1`, tune K/thresholds), not structural.
 
 ---
 

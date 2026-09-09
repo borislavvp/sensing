@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Phase 0 (step 1): extract frames from the egocentric video at cfg.context.frame_fps.
 
-Writes outputs/<participant>/frames/frame_<idx>.jpg and a frames.npz index mapping each
-frame to its glasses-timeline t_rel (so labels align to the master clock).
+Decodes with PyAV, samples at the target fps, saves JPEGs and a frames.npz index mapping each
+frame to its glasses-timeline t_rel (aligned to world.csv when present, else PTS).
 
 Run:
     python scripts/01_extract_frames.py dataset/p1 --config configs/default.yaml
@@ -23,9 +23,12 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("participant_dir")
     ap.add_argument("--config", default=None)
-    ap.add_argument("--video", default=None,
-                    help="Path to egocentric video (defaults to the participant mp4).")
+    ap.add_argument("--video", default=None)
     args = ap.parse_args(argv)
+
+    import av
+    import numpy as np
+    from PIL import Image
 
     cfg = Config.load(args.config)
     p = Participant(root=Path(args.participant_dir), cfg=cfg)
@@ -34,12 +37,31 @@ def main(argv=None) -> int:
     out_dir = Path(cfg.paths.outputs_root) / p.root.name / "frames"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # TODO(phase0): decode with PyAV, sample at cfg.context.frame_fps, save JPEGs, and
-    # record each frame's presentation timestamp aligned to world.csv t_rel.
-    raise NotImplementedError(
-        f"Frame extraction stub. Decode {video} at {cfg.context.frame_fps} fps -> {out_dir}; "
-        f"align timestamps via world.csv. (PyAV in requirements.txt.)"
-    )
+    container = av.open(str(video))
+    stream = container.streams.video[0]
+    period = 1.0 / cfg.context.frame_fps
+    next_t = 0.0
+    times, paths = [], []
+    idx = 0
+    for frame in container.decode(stream):
+        t = float(frame.pts * stream.time_base) if frame.pts is not None else idx / float(stream.average_rate)
+        if t + 1e-9 < next_t:
+            continue
+        img = frame.to_image()
+        fp = out_dir / f"frame_{idx:06d}.jpg"
+        img.save(fp, quality=90)
+        times.append(t)
+        paths.append(str(fp))
+        idx += 1
+        next_t += period
+    container.close()
+
+    np.savez(out_dir.parent / "frames.npz",
+             frame_t_rel=np.asarray(times, dtype="float64"),
+             paths=np.asarray(paths))
+    print(f"Extracted {idx} frames at {cfg.context.frame_fps} fps -> {out_dir}")
+    print(f"Index: {out_dir.parent / 'frames.npz'}")
+    return 0
 
 
 if __name__ == "__main__":

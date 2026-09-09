@@ -1,56 +1,94 @@
-"""Contrastive information-gain heads + cost-aware activation criterion.
+"""Gain heads + sensing criteria — the two discussed variations.
 
-The core contribution (initial.md §5.4), refined per IMPROVEMENTS.md §2.
+A *gain head* predicts, from the IMU-only latent state h(t), how much activating modality m
+would improve context understanding — so the phone can decide BEFORE paying the sensor cost.
 
-Ground-truth gain for modality m at time t is the drop in context cross-entropy from
-adding modality m to the IMU-only prediction::
+Two training targets (the variations; selected by ``GainConfig.variant``):
 
-    gain_m(t) = CE(pred_imu_only(t), y_t) - CE(pred_imu_plus_m(t), y_t)
+  * "supervised"  gain_m(t) = CE(p_imu, y) - CE(p_imu+m, y)        [needs context labels]
+                  = an estimator of conditional mutual information I(context; obs_m | history).
 
-This is an estimator of the conditional mutual information I(context ; obs_m | history).
-A gain head learns to PREDICT this quantity from the IMU-only state h(t), so at inference
-(phone, IMU only) we can decide whether to activate sensor m before paying its cost.
+  * "surprise"    gain_m(t) = H(p_imu) - H(p_imu+m)                [LABEL-FREE, Pillar A]
+                  = predictive-entropy reduction from adding m, i.e. an expected-free-energy
+                    style criterion. This is the innovation lever from STRATEGY.md: it removes
+                    the need to train two labeled models and ties sensing to the world model's
+                    own uncertainty.
 
-Cost-aware criterion (the key change from a bare threshold): activate when
+Both targets are produced by the trainer (train/gain_train.py) by running the frozen core with
+and without modality m; the head architecture is shared. At inference the head maps h(t) -> a
+scalar predicted gain per modality, optionally biased by a physiology (PPG-arousal) prior.
 
-    predicted_gain_m(t) - lambda_m * cost_m  >  theta
-
-so sensing is justified against energy/privacy cost, not maximized blindly (C-DAC; see
-IMPROVEMENTS.md §2).
+The activation criterion is cost-aware (IMPROVEMENTS.md §2):
+    activate m  iff  predicted_gain_m - lambda_m * cost_m > theta.
 """
 from __future__ import annotations
 
+import torch
+import torch.nn as nn
+
 from ..config import GainConfig
+from .lnn_core import ContextLNN
 
 
-def build_gain_head(cfg: GainConfig, state_dim: int):
-    """Return a torch.nn.Module mapping IMU-only state h(t) -> scalar predicted gain.
+class GainHead(nn.Module):
+    """h(t) -> scalar predicted gain for one modality."""
 
-    forward(h) : FloatTensor[..., state_dim] -> FloatTensor[...]  (predicted gain)
-    """
-    import torch.nn as nn
+    def __init__(self, state_dim: int, hidden: int) -> None:
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(state_dim, hidden), nn.ReLU(),
+            nn.Linear(hidden, 1),
+        )
 
-    class GainHead(nn.Module):
-        def __init__(self) -> None:
-            super().__init__()
-            self.net = nn.Sequential(
-                nn.Linear(state_dim, cfg.hidden_size), nn.ReLU(),
-                nn.Linear(cfg.hidden_size, 1),
-            )
-
-        def forward(self, h):
-            return self.net(h).squeeze(-1)
-
-    return GainHead()
+    def forward(self, h: torch.Tensor) -> torch.Tensor:
+        return self.net(h).squeeze(-1)
 
 
-def true_gain(ce_imu_only, ce_imu_plus_m):
-    """Ground-truth gain = CE(A) - CE(B), elementwise. Tensors or arrays."""
+def build_gain_head(cfg: GainConfig, state_dim: int) -> GainHead:
+    return GainHead(state_dim, cfg.hidden_size)
+
+
+# --------------------------------------------------------------------------- #
+# Ground-truth gain targets (computed by the trainer; pure functions, testable).
+# --------------------------------------------------------------------------- #
+def cross_entropy_per_step(logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+    """Per-timestep CE without reduction. logits (B,T,K), targets (B,T) with -1 ignored."""
+    import torch.nn.functional as F
+
+    ce = F.cross_entropy(
+        logits.reshape(-1, logits.shape[-1]), targets.reshape(-1),
+        ignore_index=-1, reduction="none",
+    )
+    return ce.reshape(targets.shape)
+
+
+def supervised_gain(ce_imu_only: torch.Tensor, ce_imu_plus_m: torch.Tensor) -> torch.Tensor:
+    """CE_A - CE_B (needs labels)."""
     return ce_imu_only - ce_imu_plus_m
 
 
-def cost_adjusted_gain(predicted_gain, modality: str, cfg: GainConfig):
-    """predicted_gain - lambda_m * cost_m (the quantity compared against theta)."""
-    lam = cfg.lambda_cost.get(modality, 0.0)
-    cost = cfg.cost.get(modality, 0.0)
-    return predicted_gain - lam * cost
+def surprise_gain(logits_imu_only: torch.Tensor, logits_imu_plus_m: torch.Tensor) -> torch.Tensor:
+    """H(p_imu) - H(p_imu+m): predictive-entropy reduction (label-free, Pillar A)."""
+    return ContextLNN.entropy(logits_imu_only) - ContextLNN.entropy(logits_imu_plus_m)
+
+
+def gain_target(variant: str, *, logits_imu, logits_plus, ce_imu=None, ce_plus=None):
+    """Dispatch to the configured target. Raises if a required input is missing."""
+    if variant == "supervised":
+        if ce_imu is None or ce_plus is None:
+            raise ValueError("supervised gain target requires ce_imu and ce_plus (labels).")
+        return supervised_gain(ce_imu, ce_plus)
+    if variant == "surprise":
+        return surprise_gain(logits_imu, logits_plus)
+    raise ValueError(f"Unknown gain variant: {variant!r}")
+
+
+# --------------------------------------------------------------------------- #
+# Cost-aware activation criterion (pure; re-exported from active_sensing.criteria).
+# --------------------------------------------------------------------------- #
+from ..criteria import cost_adjusted_gain  # noqa: E402,F401
+
+
+# Backwards-compatible alias used elsewhere.
+def true_gain(ce_imu_only, ce_imu_plus_m):
+    return supervised_gain(ce_imu_only, ce_imu_plus_m)

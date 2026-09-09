@@ -1,25 +1,25 @@
-"""Offline simulation: the primary evaluation (initial.md §7.1).
+"""Offline simulation — the primary evaluation (initial.md §7.1), runnable end-to-end.
 
-Replays a participant's recording on the master clock. At each timestep:
-  1. Run the IMU-only path -> state h(t) -> predicted gains.
-  2. The SensingPolicy decides which modalities are ACTIVE (cost-aware hysteresis).
-  3. Feed camera/audio embeddings ONLY for active modalities -> updated prediction.
-  4. Record the prediction, the active mask, and the gains.
+Genuine closed-loop replay on the master clock: the hidden state ``h`` is carried across
+timesteps, and at each step
 
-This closes the perception-sensing loop offline against always-on ground truth, and
-produces everything the metrics/agreement/privacy modules consume.
+  1. a *decision* forward runs IMU-only from the current ``h`` -> predicted gains per modality
+     (no sensor is paid for yet);
+  2. the SensingPolicy (cost-aware hysteresis) consumes the gains and decides which modalities
+     are ACTIVE this step;
+  3. an *update* forward feeds ONLY the activated modalities and advances ``h``.
 
-Baselines (initial.md §7.5) are obtained by swapping the policy:
-  * B1 always-on  -> AlwaysOnPolicy
-  * B4 random     -> RandomPolicy (matched duty cycle)
-  * ours          -> SensingPolicy
+Because step 3 changes ``h``, the gains predicted at step 1 of the NEXT timestep depend on what
+was sensed before — the closed perception-sensing loop of initial.md §4, which a single static
+two-pass replay does not capture. Swap ``policy`` for a baseline (AlwaysOn / Random) to reproduce
+initial.md §7.5.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 from ..config import Config
-from ..policy import SensingPolicy
+from ..policy import SensingPolicy, ACTIVE
 
 
 @dataclass
@@ -31,13 +31,8 @@ class SimResult:
     gains: dict              # modality -> (T,) predicted gain
 
 
-def simulate(model, rec, cfg: Config, policy=None) -> SimResult:
-    """Run the closed-loop replay for one AlignedRecording.
-
-    ``policy`` defaults to the cost-aware SensingPolicy; pass an alternative for baselines.
-    Skeleton: needs the Phase-2 timestep Dataset for per-step features; the control flow,
-    policy interaction, and recording are complete.
-    """
+def simulate(model, arrays: dict, cfg: Config, policy=None) -> SimResult:
+    """Run the online closed-loop replay for one recording given materialized arrays."""
     import numpy as np
     import torch
 
@@ -45,34 +40,58 @@ def simulate(model, rec, cfg: Config, policy=None) -> SimResult:
         policy = SensingPolicy(cfg.policy, cfg.gain)
     policy.reset()
 
-    from ..data.dataset import make_timestep_dataset
-
-    ds = make_timestep_dataset(rec, train=False)
-    T = len(ds)
-    times = np.array(ds.grid, dtype="float64")
-
-    preds = np.full(T, -1, dtype="int64")
-    gt = np.full(T, -1, dtype="int64")
-    active = {m: np.zeros(T, dtype=bool) for m in cfg.gain.modalities}
-    gains = {m: np.zeros(T, dtype="float64") for m in cfg.gain.modalities}
-
+    device = next(model.parameters()).device
     model.eval()
+
+    def t(x):
+        return torch.as_tensor(np.asarray(x), dtype=torch.float32, device=device)[None]  # (1,T,...)
+
+    imu = t(arrays["imu"])
+    ts = t(arrays["timespans"])
+    frame = t(arrays["frame_emb"]) if arrays.get("frame_emb") is not None else None
+    audio = t(arrays["audio_feat"]) if arrays.get("audio_feat") is not None else None
+    gt = np.asarray(arrays["context"]).astype("int64")
+    T = gt.shape[0]
+    times = np.cumsum(np.asarray(arrays["timespans"], dtype="float64"))
+
+    # Per-step arousal (Pillar B), precomputed full-sequence (cheap; always-on signal).
+    arousal_seq = None
+    if getattr(model, "physio", None) is not None and arrays.get("phys") is not None:
+        arousal_seq = model.arousal(t(arrays["phys"]))           # (1, T)
+
+    mods = list(cfg.gain.modalities)
+    active = {m: np.zeros(T, dtype=bool) for m in mods}
+    gains = {m: np.zeros(T, dtype="float32") for m in mods}
+    preds = np.zeros(T, dtype="int64")
+
     h = None
     with torch.no_grad():
-        for t in range(T):
-            step = ds[t]  # raises until Phase-2 materialization is implemented
-            # --- IMU-only forward to get state + predicted gains ---
-            # logits_imu, h = model.core(fuse(imu_only), timespans, h0=h) ...
-            # pg = {m: float(model.gain_heads[m](h_last)) for m in cfg.gain.modalities}
-            # --- policy decides activation ---
-            # states = policy.step(times[t], pg)
-            # --- re-forward with active modalities, record prediction ---
-            raise NotImplementedError(
-                "simulate() control flow is complete; per-step feature access depends on "
-                "the Phase-2 Dataset (data/dataset.py). Wire ds[t] there to enable."
-            )
+        for ti in range(T):
+            imu_t, ts_t = imu[:, ti:ti + 1], ts[:, ti:ti + 1]
 
-    return SimResult(times, preds, gt, active, gains)
+            # (1) decision pass: IMU-only from the carried state -> predicted gains.
+            dec = model(imu_t, ts_t, h0=h)
+            ar_t = arousal_seq[:, ti] if arousal_seq is not None else None
+            g_t = model.predicted_gains(dec["states"], arousal=ar_t)   # {m: (1,1)}
+            step_gains = {m: float(g_t[m].reshape(-1)[-1]) for m in mods}
+            for m in mods:
+                gains[m][ti] = step_gains[m]
+
+            # (2) policy decides activations for this step.
+            decision = policy.step(float(times[ti]), step_gains)
+            for m in mods:
+                active[m][ti] = (decision.get(m) == ACTIVE)
+
+            # (3) update pass: feed only activated modalities, advance the canonical state.
+            #     return_state=True carries cell hidden + LSTM memory across steps.
+            f_in = frame[:, ti:ti + 1] if (frame is not None and active["camera"][ti]) else None
+            a_in = (audio[:, ti:ti + 1]
+                    if (audio is not None and "audio" in active and active["audio"][ti]) else None)
+            upd = model(imu_t, ts_t, frame_emb=f_in, audio_feat=a_in, h0=h, return_state=True)
+            h = upd["h_last"]
+            preds[ti] = int(upd["logits"][0, -1].argmax(-1))
+
+    return SimResult(times=times, predictions=preds, context_gt=gt, active=active, gains=gains)
 
 
 # ---- Baseline policies (drop-in for `policy=`) ---------------------------- #
@@ -83,7 +102,7 @@ class AlwaysOnPolicy:
 
     def reset(self): ...
     def step(self, t, predicted_gains):
-        return {m: "ACTIVE" for m in self.mods}
+        return {m: ACTIVE for m in self.mods}
 
 
 class RandomPolicy:
@@ -96,5 +115,4 @@ class RandomPolicy:
 
     def reset(self): ...
     def step(self, t, predicted_gains):
-        return {m: ("ACTIVE" if self.rng.random() < self.duty else "DORMANT")
-                for m in self.mods}
+        return {m: (ACTIVE if self.rng.random() < self.duty else "DORMANT") for m in self.mods}

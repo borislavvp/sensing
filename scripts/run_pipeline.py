@@ -46,9 +46,16 @@ def main(argv=None) -> int:
         print("STOP: IMU shows insufficient signal (IMPROVEMENTS.md §1). Rescope.")
         return 1
 
-    # Phases 2-4 (train LNN, train gain heads, evaluate) are invoked here once their
-    # data materialization (data/dataset.py Phase-2 TODO) is implemented.
-    print("\nGates passed. Proceed to Phase 2 training (see src/active_sensing/train).")
+    # Phases 2-3: train context LNN + gain heads on the materialized recording.
+    if _run("scripts/03_train.py", "--participant", pdir, *cfg) != 0:
+        print("STOP: training failed.")
+        return 1
+
+    # Phase 4: evaluate (ours vs baselines).
+    ckpt = str(ROOT / "outputs" / Path(pdir).name / "model.pt")
+    _run("scripts/06_evaluate.py", "--participant", pdir, "--checkpoint", ckpt, *cfg)
+
+    print("\nPipeline complete. See the metrics table above.")
     return 0
 
 

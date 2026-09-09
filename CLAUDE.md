@@ -23,6 +23,7 @@ Target venue: IMWUT, submitted after the (under-review) dataset paper is publish
 - `IMPROVEMENTS.md` — literature-grounded critique + prioritized plan + scaffold map (living doc).
 - `STRATEGY.md` — novelty/positioning: how to make the idea innovative vs prior work (living doc).
 - `FINDINGS.md` — consolidated digest of everything material discovered (data forensics, lit verdicts, decisions).
+- `WORKLOG.md` — complete record of work done across the session (phases, files, decisions, status).
 - `README.md` — how to run the pipeline; per-phase status table.
 - `src/active_sensing/` — the implementation package (see "Package" below).
 - `experiments/` — the two decision gates: `exp00_alignment.py`, `exp01_imu_sufficiency.py`.

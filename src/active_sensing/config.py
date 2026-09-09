@@ -70,20 +70,42 @@ class EncoderConfig:
 
 @dataclass
 class LNNConfig:
-    """CfC core (see IMPROVEMENTS.md §3, T3 — ncps library)."""
+    """Liquid network core (see IMPROVEMENTS.md §3; implemented in models/liquid.py)."""
+    cell_type: str = "cfc"             # "cfc" | "ltc"
+    backend: str = "native"            # "native" (pure torch) | "ncps" (optional library)
     hidden_size: int = 128
     backbone_units: int = 128
     backbone_layers: int = 2
+    activation: str = "lecun_tanh"     # lecun_tanh | tanh | relu | gelu
+    ode_unfolds: int = 6               # LTC solver sub-steps (ignored by CfC)
     mixed_memory: bool = True          # LSTM-augmented memory for long gaps
-    mode: str = "default"              # ncps CfC mode: default|pure|no_gate
+    mode: str = "default"              # CfC mode: default | no_gate
+    predictive_head: bool = True       # add next-context predictor (world model / surprise)
+    latent_dynamics: bool = True       # predict next hidden state + precision (intrinsic surprise)
 
 
 @dataclass
 class GainConfig:
-    """Contrastive information-gain heads + cost-aware policy (IMPROVEMENTS.md §2)."""
+    """Contrastive information-gain heads + cost-aware policy (IMPROVEMENTS.md §2).
+
+    ``variant`` selects the discussed model variations (STRATEGY.md):
+      * "supervised" — regress to the labeled CE-gap  gain = CE_imu - CE_imu+m  (baseline).
+      * "surprise"   — regress to the label-free entropy drop  gain = H_imu - H_imu+m
+                       (realized; cheap self-supervised baseline).
+      * "efe"        — expected free energy: the gain is the EXPECTED uncertainty reduction from
+                       sensing m, estimated from the IMU-only state via a learned observation
+                       model + posterior surrogate, BEFORE paying for the sensor (Pillar A, the
+                       headline). See models/world_model.py.
+    ``use_physiology`` adds a PPG-arousal prior to the predicted gain (Pillar B).
+    """
     modalities: list[str] = field(default_factory=lambda: ["camera", "audio"])
     hidden_size: int = 64
-    # Cost-aware activation: activate when gain_m - lambda_cost * cost_m > theta.
+    variant: str = "efe"               # "supervised" | "surprise" | "efe"
+    efe_samples: int = 4               # look-ahead samples for the EFE expectation (<=0: mean)
+    use_physiology: bool = False       # Pillar B: PPG-arousal gating prior
+    physio_beta: float = 0.5           # weight of the arousal prior on predicted gain
+    physio_mode: str = "precision"     # "precision" (gain *= 1+beta*arousal) | "add" (gain += beta*arousal)
+    # Cost-aware activation: activate when gain_m - lambda_m * cost_m > theta.
     lambda_cost: dict[str, float] = field(
         default_factory=lambda: {"camera": 0.1, "audio": 0.05}
     )
@@ -119,6 +141,7 @@ class TrainConfig:
     dropout: dict[str, float] = field(
         default_factory=lambda: {"camera": 0.3, "audio": 0.2}
     )
+    latent_dynamics_weight: float = 0.1   # weight of the latent next-state prediction loss
     seed: int = 1234
     device: str = "cuda"               # "cuda" | "cpu" | "mps"
 

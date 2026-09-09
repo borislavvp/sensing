@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from ..config import GainConfig, PolicyConfig
-from ..models.gain_head import cost_adjusted_gain
+from ..criteria import cost_adjusted_gain
 
 
 DORMANT = "DORMANT"

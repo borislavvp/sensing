@@ -92,11 +92,22 @@ written to import lazily; tests run on a bare env. A proper venv + `requirements
 
 - `IMPROVEMENTS.md` — critique + prioritized plan + §0 data reality check + scaffold map.
 - `STRATEGY.md` — novelty positioning vs EgoAdapt; the free-energy + physiology reframing.
-- Runnable scaffold under `src/active_sensing/` (config, data+sync, encoders, CfC core, gain
-  head, adapters, hysteresis policy, clustering, training loops, eval/metrics/privacy/agreement).
+- **Self-contained liquid networks** (`models/liquid.py`): CfC + LTC cells + LiquidRNN in pure
+  PyTorch (ncps optional), with per-step timespans and mixed-memory. The reusable centerpiece.
+- **Model variations implemented**: supervised CE-gap vs surprise/free-energy gain
+  (`models/gain_head.py`), physiology-aware PPG-arousal gating (`models/physiology.py`),
+  predictive world-model head (`models/lnn_core.py`), cost-aware hysteresis policy.
+- **Runs end-to-end with no real data**: `data/synthetic.py` (schema-matching generator) +
+  `ArrayTimestepDataset`; training loops; two-pass closed-loop `eval/simulate.py`; metrics /
+  privacy / agreement / report table. Demo: `examples/quickstart_model.py`.
+- **Real-data path implemented too**: `scripts/01_extract_frames.py` (PyAV),
+  `scripts/01b_extract_audio.py`, `scripts/02_cluster_context.py` (DINOv2/CLIP + validation),
+  `data/materialize.py` (same `ArrayTimestepDataset` interface), `scripts/03_train.py`,
+  `scripts/06_evaluate.py`, checkpointing.
 - Two decision-gate experiments (`exp00` alignment, `exp01` IMU-sufficiency) + orchestrator.
-- Tests: **12 pass on real p1 data** (config, policy hysteresis, metrics, sync markers, parser).
-- `git init` + 2 commits; large/private data git-ignored.
+- Tests written: logic, labels, parser, **grad-checked model tests**, **end-to-end smoke**,
+  materialize helpers. (12 light tests previously verified; torch tests pending a compile/run.)
+- `git init` + commits; large/private data git-ignored.
 
 ---
 

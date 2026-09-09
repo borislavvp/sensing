@@ -55,12 +55,17 @@ which runs, in order and stopping at failed gates:
 | Phase | Step | Entry point | Status |
 |---|---|---|---|
 | Gate 1 | Cross-device alignment | `experiments/exp00_alignment.py` | ✅ implemented |
-| 0 | Frame extraction | `scripts/01_extract_frames.py` | 🟡 stub (decode loop) |
-| 0 | Embed + cluster contexts | `scripts/02_cluster_context.py` | 🟡 stub (embed loop); clustering+validation ✅ |
+| 0 | Frame extraction | `scripts/01_extract_frames.py` | ✅ implemented (PyAV) |
+| 0 | Embed + cluster contexts | `scripts/02_cluster_context.py` | ✅ implemented (DINOv2/CLIP + validation) |
 | Gate 2 | IMU-sufficiency probe | `experiments/exp01_imu_sufficiency.py` | ✅ implemented |
-| 2 | Train LNN context model | `src/.../train/lnn_train.py` | 🟡 loop ✅, needs dataset |
-| 3 | Train gain heads | `src/.../train/gain_train.py` | 🟡 loop ✅, needs dataset |
-| 4 | Offline simulation + metrics | `src/.../eval/` | 🟡 control flow ✅, needs dataset |
+| 2+3 | Train LNN + gain heads | `scripts/03_train.py` | ✅ implemented (real + `--synthetic`) |
+| 4 | Offline sim + metrics table | `scripts/06_evaluate.py` | ✅ implemented (ours vs baselines) |
+
+Real recordings and synthetic data flow through the **same** `ArrayTimestepDataset`
+interface: `data/materialize.py` builds the timestep arrays from aligned streams + Phase-0
+caches; `data/synthetic.py` produces the identical schema for dry runs. So
+`python scripts/03_train.py --synthetic` trains and `scripts/06_evaluate.py --synthetic`
+evaluates the whole stack with no real data.
 
 ## Package layout
 
@@ -71,35 +76,71 @@ src/active_sensing/
     parsers.py         Ring .bin (wraps dataset/ring_file_parser) + Audacity labels. [tested]
     loaders.py         Glasses-export + watch loaders; adds t_rel (per-stream seconds).
     sync.py            Cross-device alignment via IMU accel cross-correlation.  [§0 BLOCKER]
-    dataset.py         Aligned per-timestep Dataset contract + master grid.
+    dataset.py         ArrayTimestepDataset materialization (synthetic now / cached later). [tested]
+    synthetic.py       Schema-matching synthetic recordings -> run the whole pipeline now. [tested]
   context/__init__.py  Unsupervised context clustering + silhouette/CH validation. [§4]
   encoders/            IMU (1D-CNN), vision (frozen DINOv2/CLIP), audio (mel-CNN).
   models/
-    lnn_core.py        CfC core via `ncps` (mixed_memory for long gaps).  [§3]
-    gain_head.py       Contrastive info-gain head + cost-aware criterion.  [§2]
+    liquid.py          Self-contained CfC + LTC cells & LiquidRNN (pure torch; ncps optional). [tested]
+    lnn_core.py        ContextLNN: liquid core + classifier + predictive world-model head. [tested]
+    gain_head.py       Gain heads + supervised vs surprise/free-energy targets (§2, Pillar A). [tested]
+    physiology.py      PPG-arousal encoder + gating prior (Pillar B). [tested]
     adapters.py        Per-modality FiLM adapters (the plug-in point).
-    active_sensing_model.py   Full assembly; IMU-only vs full forward paths.
+    active_sensing_model.py   Configurable full assembly (cell / variant / physiology). [tested]
   policy/__init__.py   Hysteresis sensing state machine (cost-aware).  [tested]
-  train/               LNN (modality-dropout) + gain-head training loops.
-  eval/                metrics, privacy (Hoyle factors), agreement (gaze), simulate.  [tested]
+  train/               LNN (modality-dropout + aux predictor) + gain-head training. [tested]
+  eval/                metrics, privacy (Hoyle), agreement (gaze), simulate (runnable). [tested]
   utils/               Timestamp/unit helpers (ns/ms/CST -> relative seconds).
+examples/quickstart_model.py   Standalone usage demo (liquid RNN + full pipeline).
 experiments/           exp00 alignment, exp01 IMU-sufficiency (the two gates).
 scripts/               01 extract frames, 02 cluster, run_pipeline orchestrator.
-tests/                 Logic, label, and parser golden tests (run on real p1 data).
+tests/                 Logic, label, parser, model (grad-checked), and smoke tests.
 configs/default.yaml   All tunables; mirrors config.py, fail-fast on unknown keys.
+```
+
+## The model and its variations
+
+The liquid network is the centerpiece and is **self-contained** — `models/liquid.py` implements
+CfC and LTC cells in pure PyTorch, so it works with only `torch` installed (`ncps` is an optional
+backend). Use it standalone:
+
+```python
+from active_sensing.models import LiquidRNN
+import torch
+rnn = LiquidRNN(input_size=10, hidden_size=32, cell_type="cfc", mixed_memory=True)
+seq, h_last = rnn(torch.randn(4, 20, 10), timespans=torch.rand(4, 20) + 0.1)
+```
+
+The full model is configured through `config.py`; the discussed variations are switches:
+
+| Variation | Config | Options |
+|---|---|---|
+| Liquid cell | `lnn.cell_type` | `cfc` (default), `ltc` |
+| Backend | `lnn.backend` | `native` (default), `ncps` |
+| Long-gap memory | `lnn.mixed_memory` | `true` / `false` |
+| Sensing criterion | `gain.variant` | `surprise` (Pillar A, label-free), `supervised` (CE-gap baseline) |
+| Physiology prior | `gain.use_physiology` | `true` (Pillar B, PPG arousal) / `false` |
+
+Run the standalone demo (trains + simulates on synthetic data, no real dataset):
+
+```bash
+python examples/quickstart_model.py
 ```
 
 ## Key design decisions (why, not just what)
 
-- **CfC over generic LNN** (`ncps` library): native irregular-sampling + long-gap memory,
-  far faster to train, deployment-friendly. IMPROVEMENTS.md §3.
+- **Self-contained liquid networks** (CfC/LTC in pure torch; `ncps` optional): usable by others,
+  fully testable, deployment-friendly; native irregular-sampling + long-gap memory. IMPROVEMENTS.md §3.
+- **Surprise / free-energy sensing** as the headline criterion (label-free entropy reduction),
+  with the supervised CE-gap kept as a baseline ablation. STRATEGY.md Pillar A.
+- **Physiology-aware gating** (PPG arousal as a soft prior). STRATEGY.md Pillar B.
 - **Cost-aware gain** `gain − λ·cost > θ`, not bare thresholding: principled sensing/energy
   trade-off (C-DAC). IMPROVEMENTS.md §2.
-- **Clustering is a validated experiment**, not preprocessing: silhouette gate, K sweep.
-  IMPROVEMENTS.md §4.
-- **Alignment is fail-fast**: downstream refuses to build on an untrusted offset, because a
-  bad offset silently corrupts every label. IMPROVEMENTS.md §0.
-- **Lazy heavy imports**: the package + tests run on a bare environment.
+- **Synthetic data path** mirrors the real schema, so training/simulation run and are tested now;
+  real data swaps in behind the same `ArrayTimestepDataset` interface.
+- **Clustering is a validated experiment**, not preprocessing: silhouette gate, K sweep. §4.
+- **Alignment is fail-fast**: downstream refuses to build on an untrusted offset. §0.
+- **Lazy heavy imports**: the package + light tests run on a bare environment.
 
 ## Data
 

@@ -13,6 +13,7 @@ from .agreement import (
     event_locked_gain,
 )
 from .simulate import simulate, SimResult, AlwaysOnPolicy, RandomPolicy
+from .report import PolicyReport, evaluate_policy, run_report, format_report
 
 __all__ = [
     "top_k_accuracy",
@@ -30,4 +31,8 @@ __all__ = [
     "SimResult",
     "AlwaysOnPolicy",
     "RandomPolicy",
+    "PolicyReport",
+    "evaluate_policy",
+    "run_report",
+    "format_report",
 ]

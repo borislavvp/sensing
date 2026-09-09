@@ -8,6 +8,7 @@ pyyaml>=6.0
 # --- Deep learning ---
 # CPU or CUDA build; pin in your environment as appropriate.
 torch>=2.2
+torchvision>=0.17        # image transforms for frame embedding (Phase 0)
 
 # Liquid networks: LTC + closed-form continuous-time (CfC) RNNs.
 # Maintained by the original authors (mlech26l). See IMPROVEMENTS.md T3.
@@ -22,6 +23,7 @@ umap-learn>=0.5.5          # optional: embedding visualization / pre-cluster red
 
 # --- Media I/O ---
 av>=11.0                   # frame extraction from the egocentric video (PyAV)
+pillow>=10.0              # image loading for frame embedding (Phase 0)
 soundfile>=0.12            # audio / IMU-WAV reading
 librosa>=0.10              # audio spectrograms (audio encoder)
 

@@ -31,6 +31,11 @@ lnn:
 
 gain:
   modalities: [camera, audio]
+  variant: efe              # efe (headline: expected free energy) | surprise | supervised
+  efe_samples: 4           # look-ahead samples for the EFE expectation (<=0 uses the mean)
+  use_physiology: false    # Pillar B: PPG-arousal prior
+  physio_beta: 0.5
+  physio_mode: precision   # precision (gain *= 1+beta*arousal) | add
   lambda_cost: { camera: 0.1, audio: 0.05 }
   cost: { camera: 1.0, audio: 0.5 }
 
