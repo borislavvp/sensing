@@ -26,9 +26,10 @@ full = [
     "av>=11.0", "soundfile>=0.12", "librosa>=0.10", "tqdm>=4.66", "matplotlib>=3.8",
 ]
 dev = ["pytest>=8.0"]
+annotation = ["fastapi>=0.110", "uvicorn>=0.29", "python-multipart>=0.0.9"]
 
 [project.scripts]
-# Thin CLI entry points -> experiments/ and src modules.
+# Shared package entry points; earlier experiment runners live in src/active_sensing/old/.
 as-align       = "active_sensing.data.sync:_cli"
 as-cluster     = "active_sensing.context:_cli"
 
@@ -36,4 +37,4 @@ as-cluster     = "active_sensing.context:_cli"
 where = ["src"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["src/active_sensing/old/tests", "annotation"]

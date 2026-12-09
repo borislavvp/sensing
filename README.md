@@ -1,12 +1,24 @@
 # Active Sensing
 
+The current human-reviewed video annotation platform is in [annotation](annotation/README.md).
+Earlier model experiments, runners, configuration, and research papers are grouped in
+[src/active_sensing/old](src/active_sensing/old/README.md). Shared model and data modules
+remain in `src/active_sensing/`; generated experiment outputs remain in the ignored root
+`outputs/` directory.
+
 **Modular Active Sensing for Wearable Context Understanding** — an IMU-driven framework
 that maintains a continuous context belief from an always-on IMU and selectively activates
 expensive/privacy-sensitive sensors (camera, audio) only when the expected information gain
 justifies the cost.
 
-See `initial.md` for the full proposal and `IMPROVEMENTS.md` for the literature-grounded
+See `initial.md` for the full proposal and `src/active_sensing/old/docs/IMPROVEMENTS.md` for the literature-grounded
 critique and the prioritized plan this scaffold implements.
+
+The two runnable model assemblies and their current limits are described in
+`src/active_sensing/old/docs/ARCHITECTURES.md`. Set `architecture: contrastive_gain` (default) or
+`architecture: system_proposal` in the YAML config. Both use the same training and
+offline replay commands; `src/active_sensing/old/scripts/06_evaluate.py --trace <path>` writes a time-aligned
+context and sensing trace for later summary comparison.
 
 ## Status
 
@@ -17,15 +29,15 @@ execution) are wired with clear `NotImplementedError` stubs marking exactly what
 
 ## The two gates (do these first)
 
-The project's viability hinges on two checks (IMPROVEMENTS.md §0 and §1). Both are runnable:
+The project's viability hinges on two checks (src/active_sensing/old/docs/IMPROVEMENTS.md §0 and §1). Both are runnable:
 
 ```bash
 # Gate 1 — cross-device time alignment (watch <-> glasses).
 # The device clocks are ~359 days apart, so this must succeed before any multimodal work.
-python experiments/exp00_alignment.py dataset/p1 --config configs/default.yaml
+python src/active_sensing/old/experiments/exp00_alignment.py dataset/p1 --config src/active_sensing/old/configs/default.yaml
 
 # Gate 2 — does IMU alone carry context signal? (needs Phase-0 context labels first)
-python experiments/exp01_imu_sufficiency.py dataset/p1 --config configs/default.yaml
+python src/active_sensing/old/experiments/exp01_imu_sufficiency.py dataset/p1 --config src/active_sensing/old/configs/default.yaml
 ```
 
 If Gate 1's correlation is low or Gate 2's lift over the majority-class baseline is < 0.05,
@@ -47,24 +59,24 @@ lazily inside the function that needs it.
 ## Pipeline (one participant)
 
 ```bash
-python scripts/run_pipeline.py dataset/p1 --config configs/default.yaml
+python src/active_sensing/old/scripts/run_pipeline.py dataset/p1 --config src/active_sensing/old/configs/default.yaml
 ```
 
 which runs, in order and stopping at failed gates:
 
 | Phase | Step | Entry point | Status |
 |---|---|---|---|
-| Gate 1 | Cross-device alignment | `experiments/exp00_alignment.py` | ✅ implemented |
-| 0 | Frame extraction | `scripts/01_extract_frames.py` | ✅ implemented (PyAV) |
-| 0 | Embed + cluster contexts | `scripts/02_cluster_context.py` | ✅ implemented (DINOv2/CLIP + validation) |
-| Gate 2 | IMU-sufficiency probe | `experiments/exp01_imu_sufficiency.py` | ✅ implemented |
-| 2+3 | Train LNN + gain heads | `scripts/03_train.py` | ✅ implemented (real + `--synthetic`) |
-| 4 | Offline sim + metrics table | `scripts/06_evaluate.py` | ✅ implemented (ours vs baselines) |
+| Gate 1 | Cross-device alignment | `src/active_sensing/old/experiments/exp00_alignment.py` | ✅ implemented |
+| 0 | Frame extraction | `src/active_sensing/old/scripts/01_extract_frames.py` | ✅ implemented (PyAV) |
+| 0 | Embed + cluster contexts | `src/active_sensing/old/scripts/02_cluster_context.py` | ✅ implemented (DINOv2/CLIP + validation) |
+| Gate 2 | IMU-sufficiency probe | `src/active_sensing/old/experiments/exp01_imu_sufficiency.py` | ✅ implemented |
+| 2+3 | Train LNN + gain heads | `src/active_sensing/old/scripts/03_train.py` | ✅ implemented (real + `--synthetic`) |
+| 4 | Offline sim + metrics table | `src/active_sensing/old/scripts/06_evaluate.py` | ✅ implemented (ours vs baselines) |
 
 Real recordings and synthetic data flow through the **same** `ArrayTimestepDataset`
 interface: `data/materialize.py` builds the timestep arrays from aligned streams + Phase-0
 caches; `data/synthetic.py` produces the identical schema for dry runs. So
-`python scripts/03_train.py --synthetic` trains and `scripts/06_evaluate.py --synthetic`
+`python src/active_sensing/old/scripts/03_train.py --synthetic` trains and `src/active_sensing/old/scripts/06_evaluate.py --synthetic`
 evaluates the whole stack with no real data.
 
 ## Package layout
@@ -91,11 +103,11 @@ src/active_sensing/
   train/               LNN (modality-dropout + aux predictor) + gain-head training. [tested]
   eval/                metrics, privacy (Hoyle), agreement (gaze), simulate (runnable). [tested]
   utils/               Timestamp/unit helpers (ns/ms/CST -> relative seconds).
-examples/quickstart_model.py   Standalone usage demo (liquid RNN + full pipeline).
-experiments/           exp00 alignment, exp01 IMU-sufficiency (the two gates).
-scripts/               01 extract frames, 02 cluster, run_pipeline orchestrator.
-tests/                 Logic, label, parser, model (grad-checked), and smoke tests.
-configs/default.yaml   All tunables; mirrors config.py, fail-fast on unknown keys.
+src/active_sensing/old/examples/quickstart_model.py   Standalone usage demo (liquid RNN + full pipeline).
+src/active_sensing/old/experiments/           exp00 alignment, exp01 IMU-sufficiency (the two gates).
+src/active_sensing/old/scripts/               01 extract frames, 02 cluster, run_pipeline orchestrator.
+src/active_sensing/old/tests/                 Logic, label, parser, model (grad-checked), and smoke tests.
+src/active_sensing/old/configs/default.yaml   All tunables; mirrors config.py, fail-fast on unknown keys.
 ```
 
 ## The model and its variations
@@ -124,18 +136,18 @@ The full model is configured through `config.py`; the discussed variations are s
 Run the standalone demo (trains + simulates on synthetic data, no real dataset):
 
 ```bash
-python examples/quickstart_model.py
+python src/active_sensing/old/examples/quickstart_model.py
 ```
 
 ## Key design decisions (why, not just what)
 
 - **Self-contained liquid networks** (CfC/LTC in pure torch; `ncps` optional): usable by others,
-  fully testable, deployment-friendly; native irregular-sampling + long-gap memory. IMPROVEMENTS.md §3.
+  fully testable, deployment-friendly; native irregular-sampling + long-gap memory. src/active_sensing/old/docs/IMPROVEMENTS.md §3.
 - **Surprise / free-energy sensing** as the headline criterion (label-free entropy reduction),
-  with the supervised CE-gap kept as a baseline ablation. STRATEGY.md Pillar A.
-- **Physiology-aware gating** (PPG arousal as a soft prior). STRATEGY.md Pillar B.
+  with the supervised CE-gap kept as a baseline ablation. src/active_sensing/old/docs/STRATEGY.md Pillar A.
+- **Physiology-aware gating** (PPG arousal as a soft prior). src/active_sensing/old/docs/STRATEGY.md Pillar B.
 - **Cost-aware gain** `gain − λ·cost > θ`, not bare thresholding: principled sensing/energy
-  trade-off (C-DAC). IMPROVEMENTS.md §2.
+  trade-off (C-DAC). src/active_sensing/old/docs/IMPROVEMENTS.md §2.
 - **Synthetic data path** mirrors the real schema, so training/simulation run and are tested now;
   real data swaps in behind the same `ArrayTimestepDataset` interface.
 - **Clustering is a validated experiment**, not preprocessing: silhouette gate, K sweep. §4.
@@ -147,4 +159,4 @@ python examples/quickstart_model.py
 `dataset/p1/` is one real participant (~3–4 h): glasses export (IMU 103 Hz, gaze 131 Hz,
 video 30 fps, fixations/saccades) + watch/ring (IMU+PPG+temp 25 Hz) + the Audacity sync
 markers in `watch/Labels 1.txt`. Raw data is large and git-ignored; structure is tracked.
-See `IMPROVEMENTS.md §0` for the measured rates and the clock-mismatch caveat.
+See `src/active_sensing/old/docs/IMPROVEMENTS.md §0` for the measured rates and the clock-mismatch caveat.

@@ -20,10 +20,10 @@ Target venue: IMWUT, submitted after the (under-review) dataset paper is publish
 ## Repository layout
 
 - `initial.md` — project proposal and design spec (the source of truth for intent).
-- `IMPROVEMENTS.md` — literature-grounded critique + prioritized plan + scaffold map (living doc).
-- `STRATEGY.md` — novelty/positioning: how to make the idea innovative vs prior work (living doc).
-- `FINDINGS.md` — consolidated digest of everything material discovered (data forensics, lit verdicts, decisions).
-- `WORKLOG.md` — complete record of work done across the session (phases, files, decisions, status).
+- `src/active_sensing/old/docs/IMPROVEMENTS.md` — literature-grounded critique + prioritized plan + scaffold map (living doc).
+- `src/active_sensing/old/docs/STRATEGY.md` — novelty/positioning: how to make the idea innovative vs prior work (living doc).
+- `src/active_sensing/old/docs/FINDINGS.md` — consolidated digest of everything material discovered (data forensics, lit verdicts, decisions).
+- `src/active_sensing/old/docs/WORKLOG.md` — complete record of work done across the session (phases, files, decisions, status).
 - `README.md` — how to run the pipeline; per-phase status table.
 - `src/active_sensing/` — the implementation package (see "Package" below).
 - `experiments/` — the two decision gates: `exp00_alignment.py`, `exp01_imu_sufficiency.py`.
@@ -35,7 +35,7 @@ Target venue: IMWUT, submitted after the (under-review) dataset paper is publish
   - `export/` — Pupil Labs egocentric glasses export (see schemas below).
   - `watch/` — ring/watch physiology: parsed CSV/JSON + IMU-synced WAV + Audacity sync labels.
   - `*.bin`, `concate_compressed_video.mp4` — raw watch capture and egocentric video.
-- `docs/` — background papers (Liquid Networks; NIPS-2013 context-sensitive active sensing).
+- `src/active_sensing/old/docs/` — background papers (Liquid Networks; NIPS-2013 context-sensitive active sensing).
 
 ## Package (`src/active_sensing/`)
 

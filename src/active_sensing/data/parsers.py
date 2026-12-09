@@ -12,7 +12,7 @@ from typing import Any
 
 # Repo root = three levels up from this file: src/active_sensing/data/parsers.py
 _REPO_ROOT = Path(__file__).resolve().parents[3]
-_RING_PARSER_PATH = _REPO_ROOT / "dataset" / "ring_file_parser.py"
+_RING_PARSER_PATH = _REPO_ROOT / "dataset" / "alignment" / "ring_file_parser.py"
 
 
 def _load_ring_parser_module():

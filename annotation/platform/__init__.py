@@ -1,0 +1,1 @@
+"""Local EgoIntrospect annotation platform."""

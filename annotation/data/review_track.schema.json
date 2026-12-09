@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Participant review track v1",
+  "type": "object",
+  "required": ["schema_version", "kind", "video", "duration_s", "revision", "intervals"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "kind": {"enum": ["coverage", "privacy", "privacy_coverage"]},
+    "video": {
+      "type": "object",
+      "required": ["name", "size", "last_modified"],
+      "properties": {
+        "name": {"type": "string"},
+        "size": {"type": "integer", "minimum": 0},
+        "last_modified": {"type": "integer", "minimum": 0}
+      }
+    },
+    "duration_s": {"type": "number", "exclusiveMinimum": 0},
+    "revision": {"type": "integer", "minimum": 0},
+    "intervals": {"type": "array", "items": {"oneOf": [
+      {"$ref": "#/$defs/coverage"},
+      {"$ref": "#/$defs/privacy"},
+      {"$ref": "#/$defs/privacy_coverage"}
+    ]}}
+  },
+  "$defs": {
+    "base": {
+      "type": "object",
+      "required": ["id", "start_s", "end_s"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "start_s": {"type": "number", "minimum": 0},
+        "end_s": {"type": "number", "minimum": 0}
+      }
+    },
+    "coverage": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {"type": "object", "required": ["reviewed_modalities", "complete_facets", "annotation_complete"],
+         "properties": {
+           "reviewed_modalities": {"type": "array", "uniqueItems": true, "minItems": 1,
+                                   "items": {"enum": ["video", "audio", "transcript"]}},
+           "complete_facets": {"type": "array", "uniqueItems": true, "minItems": 1,
+                               "items": {"enum": ["activity", "place", "object", "interaction", "environment", "social", "acoustic", "semantic_topic", "temporal"]}},
+           "annotation_complete": {"type": "boolean"},
+           "transcript_verified": {"type": "boolean"}
+         }}
+      ]
+    },
+    "privacy_coverage": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {"type": "object", "required": ["reviewed_modalities", "complete_categories", "annotation_complete"],
+         "properties": {
+           "reviewed_modalities": {"type": "array", "uniqueItems": true, "minItems": 1,
+                                   "items": {"enum": ["video", "audio", "transcript"]}},
+           "complete_categories": {"type": "array", "uniqueItems": true, "minItems": 1,
+                                   "items": {"enum": ["face_visible", "screen_content", "readable_text", "private_speech", "restricted_location"]}},
+           "annotation_complete": {"type": "boolean"}
+         }}
+      ]
+    },
+    "privacy": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {"type": "object", "required": ["category", "evidence_modality"],
+         "properties": {
+           "category": {"enum": ["face_visible", "screen_content", "readable_text", "private_speech", "restricted_location"]},
+           "evidence_modality": {"enum": ["video", "audio", "both"]},
+           "region": {"type": ["string", "null"]}
+         }}
+      ]
+    }
+  }
+}

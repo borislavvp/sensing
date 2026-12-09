@@ -20,22 +20,22 @@ Target venue: IMWUT, submitted after the (under-review) dataset paper is publish
 ## Repository layout
 
 - `initial.md` — project proposal and design spec (the source of truth for intent).
-- `IMPROVEMENTS.md` — literature-grounded critique + prioritized plan + scaffold map (living doc).
-- `STRATEGY.md` — novelty/positioning: how to make the idea innovative vs prior work (living doc).
-- `FINDINGS.md` — consolidated digest of everything material discovered (data forensics, lit verdicts, decisions).
-- `WORKLOG.md` — complete record of work done across the session (phases, files, decisions, status).
+- `src/active_sensing/old/docs/IMPROVEMENTS.md` — literature-grounded critique + prioritized plan + scaffold map (living doc).
+- `src/active_sensing/old/docs/STRATEGY.md` — novelty/positioning: how to make the idea innovative vs prior work (living doc).
+- `src/active_sensing/old/docs/FINDINGS.md` — consolidated digest of everything material discovered (data forensics, lit verdicts, decisions).
+- `src/active_sensing/old/docs/WORKLOG.md` — complete record of work done across the session (phases, files, decisions, status).
 - `README.md` — how to run the pipeline; per-phase status table.
 - `src/active_sensing/` — the implementation package (see "Package" below).
-- `experiments/` — the two decision gates: `exp00_alignment.py`, `exp01_imu_sufficiency.py`.
-- `scripts/` — Phase-0 frame/cluster steps + `run_pipeline.py` orchestrator.
-- `tests/` — logic, label, and parser golden tests (run on real p1 data; 12 pass).
-- `configs/default.yaml` — all tunables; mirrors `config.py`, fail-fast on unknown keys.
-- `dataset/ring_file_parser.py` — original watch/ring `.bin` parser (wrapped by `data/parsers.py`).
+- `src/active_sensing/old/experiments/` — the two decision gates: `exp00_alignment.py`, `exp01_imu_sufficiency.py`.
+- `src/active_sensing/old/scripts/` — Phase-0 frame/cluster steps + `run_pipeline.py` orchestrator.
+- `src/active_sensing/old/tests/` — logic, label, and parser golden tests (run on real p1 data; 12 pass).
+- `src/active_sensing/old/configs/default.yaml` — all tunables; mirrors `config.py`, fail-fast on unknown keys.
+- `dataset/alignment/ring_file_parser.py` — original watch/ring `.bin` parser (wrapped by `data/parsers.py`).
 - `dataset/p1/` — one example participant's multimodal recording (~2–3 hr).
   - `export/` — Pupil Labs egocentric glasses export (see schemas below).
   - `watch/` — ring/watch physiology: parsed CSV/JSON + IMU-synced WAV + Audacity sync labels.
   - `*.bin`, `concate_compressed_video.mp4` — raw watch capture and egocentric video.
-- `docs/` — background papers (Liquid Networks; NIPS-2013 context-sensitive active sensing).
+- `src/active_sensing/old/docs/` — background papers (Liquid Networks; NIPS-2013 context-sensitive active sensing).
 
 ## Package (`src/active_sensing/`)
 
@@ -57,12 +57,12 @@ Run tests with `pytest -q`. Data-dependent tests skip if `dataset/p1` files are 
 
 There is **no build system beyond `pyproject.toml`/`requirements.txt` and no CI yet.**
 
-## The parser (`dataset/ring_file_parser.py`)
+## The parser (`dataset/alignment/ring_file_parser.py`)
 
 Run it as:
 
 ```bash
-python dataset/ring_file_parser.py <path/to/file.bin> [output_dir]
+python dataset/alignment/ring_file_parser.py <path/to/file.bin> [output_dir]
 ```
 
 It auto-detects the `.bin` format (`hex_text`, `pure_binary`, or `mixed`), parses 30-byte

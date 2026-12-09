@@ -29,6 +29,8 @@ dataset/**/*.wav
 dataset/**/export/*.csv
 dataset/**/watch/*_parsed.csv
 dataset/**/watch/*_parsed.json
+# Local link to the CUHK-X gated, non-redistributable dataset cache.
+dataset/cuhk_x_large_model
 # Keep small, human-authored files (labels, templates) tracked:
 !dataset/**/Labels*.txt
 !dataset/**/template.json

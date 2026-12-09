@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Participant event file v1",
+  "type": "object",
+  "required": ["schema_version", "participant_name", "video", "duration_s", "kind", "revision", "events"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "participant_name": {"type": "string", "minLength": 1},
+    "participant_code": {"type": ["string", "null"]},
+    "video": {
+      "type": "object",
+      "required": ["name", "size", "last_modified"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "size": {"type": "integer", "minimum": 0},
+        "last_modified": {"type": "integer", "minimum": 0}
+      }
+    },
+    "duration_s": {"type": "number", "exclusiveMinimum": 0},
+    "kind": {"enum": ["proposed", "new"]},
+    "revision": {"type": "integer", "minimum": 0},
+    "events": {"type": "array", "items": {"$ref": "#/$defs/event"}}
+  },
+  "$defs": {
+    "interval": {
+      "type": "object",
+      "required": ["modality", "start_s", "end_s"],
+      "properties": {
+        "modality": {"enum": ["video", "audio", "transcript"]},
+        "start_s": {"type": "number", "minimum": 0},
+        "end_s": {"type": "number", "minimum": 0}
+      }
+    },
+    "event": {
+      "type": "object",
+      "required": ["event_id", "origin", "status", "certainty", "taxonomy_version", "record_type", "facet", "description", "start_s", "end_s", "evidence_modality", "evidence"],
+      "properties": {
+        "event_id": {"type": "string", "minLength": 1},
+        "origin": {"enum": ["llm", "human"]},
+        "status": {"enum": ["pending", "accepted", "rejected"]},
+        "certainty": {"enum": ["pending", "supported", "uncertain", "unknown", "restricted"]},
+        "taxonomy_version": {"const": "1.0"},
+        "record_type": {"enum": ["context_interval", "atomic_event", "audio_event", "topic_interval"]},
+        "facet": {"enum": ["activity", "place", "object", "interaction", "environment", "social", "acoustic", "semantic_topic", "temporal", "unclassified"]},
+        "subtype": {"type": "string"},
+        "description": {"type": "string", "minLength": 1},
+        "start_s": {"type": "number", "minimum": 0},
+        "end_s": {"type": "number", "minimum": 0},
+        "evidence_modality": {"enum": ["video", "audio", "both", "transcript"]},
+        "evidence": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/interval"}},
+        "source_refs": {"type": "array", "items": {"type": "object"}},
+        "proposal": {"type": "object"},
+        "reviewed_at": {"type": ["string", "null"]}
+        ,"labels": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,79}$"}}
+        ,"parent_event_id": {"type": ["string", "null"]}
+        ,"related_event_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string"}}
+        ,"change_type": {"enum": ["start", "end", "transition", "update", "none"]}
+        ,"changed_facets": {"type": "array", "uniqueItems": true, "items": {"enum": ["activity", "place", "object", "interaction", "environment", "social", "acoustic", "semantic_topic", "temporal"]}}
+        ,"new_information": {"type": "boolean"}
+        ,"review_outcome": {"enum": ["verified", "qualified", "excluded"]}
+      }
+    }
+  }
+}

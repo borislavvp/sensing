@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Structured contextual fact v1",
+  "type": "object",
+  "required": ["fact_id", "event_id", "source_hash", "origin", "status", "subject", "relation", "value", "facet", "evidence_excerpt", "start_s", "end_s", "evidence_modality"],
+  "properties": {
+    "fact_id": {"type": "string", "minLength": 1},
+    "event_id": {"type": "string", "minLength": 1},
+    "source_hash": {"type": "string"},
+    "origin": {"const": "human_reference"},
+    "status": {"enum": ["pending", "verified", "rejected"]},
+    "subject": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,79}$"},
+    "relation": {"enum": ["performs", "has_state", "located_at", "interacts_with", "mentions", "discusses", "requests", "produces_sound", "participates_in", "ends"]},
+    "value": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,79}$"},
+    "object": {"type": ["string", "null"]},
+    "facet": {"enum": ["activity", "place", "object", "interaction", "environment", "social", "acoustic", "semantic_topic", "temporal"]},
+    "dimension": {"enum": ["activity", "place", "environment", "social", "semantic_content", "temporal"]},
+    "evidence_excerpt": {"type": "string", "minLength": 1},
+    "start_s": {"type": "number", "minimum": 0},
+    "end_s": {"type": "number", "minimum": 0},
+    "evidence_modality": {"enum": ["video", "audio", "both"]}
+  }
+}

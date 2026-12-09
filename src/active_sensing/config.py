@@ -148,6 +148,7 @@ class TrainConfig:
 
 @dataclass
 class Config:
+    architecture: str = "contrastive_gain"  # contrastive_gain | system_proposal
     timestep_hz: float = 2.0           # master clock for the aligned Dataset
     paths: PathsConfig = field(default_factory=PathsConfig)
     sync: SyncConfig = field(default_factory=SyncConfig)

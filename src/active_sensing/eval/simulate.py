@@ -29,9 +29,11 @@ class SimResult:
     context_gt: object       # (T,) ground-truth cluster
     active: dict             # modality -> (T,) bool mask
     gains: dict              # modality -> (T,) predicted gain
+    confidence: object = None
+    retained: object = None
 
 
-def simulate(model, arrays: dict, cfg: Config, policy=None) -> SimResult:
+def simulate(model, arrays: dict, cfg: Config, policy=None, *, privacy_level="balanced") -> SimResult:
     """Run the online closed-loop replay for one recording given materialized arrays."""
     import numpy as np
     import torch
@@ -63,6 +65,9 @@ def simulate(model, arrays: dict, cfg: Config, policy=None) -> SimResult:
     active = {m: np.zeros(T, dtype=bool) for m in mods}
     gains = {m: np.zeros(T, dtype="float32") for m in mods}
     preds = np.zeros(T, dtype="int64")
+    confidence = np.zeros(T, dtype="float32")
+    retained = []
+    last_observation = 0.0
 
     h = None
     with torch.no_grad():
@@ -72,13 +77,25 @@ def simulate(model, arrays: dict, cfg: Config, policy=None) -> SimResult:
             # (1) decision pass: IMU-only from the carried state -> predicted gains.
             dec = model(imu_t, ts_t, h0=h)
             ar_t = arousal_seq[:, ti] if arousal_seq is not None else None
-            g_t = model.predicted_gains(dec["states"], arousal=ar_t)   # {m: (1,1)}
+            if cfg.architecture == "system_proposal":
+                activity = (audio[:, ti:ti + 1].abs().mean().item()
+                            if audio is not None else 0.0)
+                motion = imu_t.std().item()
+                g_t = model.predicted_gains(dec["states"], arousal=ar_t,
+                    observation_age=min(float(times[ti] - last_observation), 60.0),
+                    audio_activity=activity, motion_change=motion)
+            else:
+                g_t = model.predicted_gains(dec["states"], arousal=ar_t)
             step_gains = {m: float(g_t[m].reshape(-1)[-1]) for m in mods}
             for m in mods:
                 gains[m][ti] = step_gains[m]
 
             # (2) policy decides activations for this step.
             decision = policy.step(float(times[ti]), step_gains)
+            if privacy_level not in {"strict", "balanced", "research"}:
+                raise ValueError(f"Unknown privacy level: {privacy_level}")
+            if privacy_level == "strict":
+                decision = {m: "DORMANT" for m in mods}
             for m in mods:
                 active[m][ti] = (decision.get(m) == ACTIVE)
 
@@ -89,9 +106,18 @@ def simulate(model, arrays: dict, cfg: Config, policy=None) -> SimResult:
                     if (audio is not None and "audio" in active and active["audio"][ti]) else None)
             upd = model(imu_t, ts_t, frame_emb=f_in, audio_feat=a_in, h0=h, return_state=True)
             h = upd["h_last"]
-            preds[ti] = int(upd["logits"][0, -1].argmax(-1))
+            probs = torch.softmax(upd["logits"][0, -1], -1)
+            preds[ti] = int(probs.argmax(-1))
+            confidence[ti] = float(probs.max())
+            if any(active[m][ti] for m in mods):
+                last_observation = float(times[ti])
+            retained.append({"time": float(times[ti]), "context": int(preds[ti]),
+                "confidence": float(confidence[ti]),
+                "active": {m: bool(active[m][ti]) for m in mods},
+                "privacy_level": privacy_level})
 
-    return SimResult(times=times, predictions=preds, context_gt=gt, active=active, gains=gains)
+    return SimResult(times=times, predictions=preds, context_gt=gt, active=active,
+                     gains=gains, confidence=confidence, retained=retained)
 
 
 # ---- Baseline policies (drop-in for `policy=`) ---------------------------- #

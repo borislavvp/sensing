@@ -1,0 +1,10 @@
+runtime/
+ui/node_modules/
+ui/dist/
+data/*/video/*
+!data/*/video/.gitkeep
+data/*/events/*.json
+data/*/events/*.lock
+data/*/transcripts/
+data/*/annotations/
+data/*/participant.json
